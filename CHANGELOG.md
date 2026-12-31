@@ -4,13 +4,18 @@ Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/kok
 
 ## 0.4.0 — 2026-12-31
 
-Both features were requested in Chrome Web Store reviews.
+Both features were requested, and the WebGPU problem reported, in Chrome Web Store reviews.
 
 ### Voice blending
 - Mix two Kokoro voices into a new one under **Settings → Voices**: choose the voices, set the mix, preview, and save. Blends work everywhere a voice does: popup, side panel, Smart Reader, in-page player, voice profiles and WAV export. ([#2](https://github.com/SurajMazar/kokoro-reader/issues/2))
 
 ### Start playing after a few sentences
 - **Settings → AI Engine → Start playing after** waits until 2, 3, 5 or 8 sentences are ready before audio starts, which prevents pauses while listening on slower computers. The default still starts right away. ([#1](https://github.com/SurajMazar/kokoro-reader/issues/1))
+
+### Fixed: distorted voices on some GPUs
+- Some GPUs compute the voice model incorrectly without reporting an error ([microsoft/onnxruntime#29807](https://github.com/microsoft/onnxruntime/issues/29807)). Before a GPU is used for the first time, and again after each browser update, the extension now renders a long sentence on it and compares the sound with a CPU render. If they differ, it uses the CPU and says why. ([#4](https://github.com/SurajMazar/kokoro-reader/issues/4))
+- **Auto** no longer uses WebGPU on Intel GPUs, where only some sentences are distorted, so one test cannot prove the next sentence is fine. Choosing **WebGPU** yourself still works if the GPU passes the check.
+- Changing the execution backend applies the next time you start listening. Before, the old backend stayed in use until the engine was unloaded.
 
 ### Fixed
 - Pausing while speech was still being generated did not hold: playback started by itself once the audio was ready.

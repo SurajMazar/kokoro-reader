@@ -10,6 +10,7 @@
 import { AutoTokenizer, StyleTextToSpeech2Model, Tensor, env, type PreTrainedTokenizer } from '@huggingface/transformers';
 import type { WorkerRequest, WorkerResponse } from '@/engine/contracts/worker-protocol';
 import { mixStyles, voiceParts } from '@/engine/kokoro/blend';
+import { CHECK_TEXT, CHECK_VOICE, soundsLikeCpu } from '@/engine/kokoro/gpu-check';
 import { phonemize } from '@/engine/kokoro/phonemize';
 import { voiceFilePath } from '@/engine/kokoro/voices';
 import { toErrorInfo, AppError } from '@/shared/errors';
@@ -167,9 +168,12 @@ async function load(init: Extract<WorkerRequest, { type: 'init' }>): Promise<Wor
 
   // Readiness test: a real inference run proves the backend works,
   // rather than trusting that navigator.gpu exists.
-  const test = await synthesize('Ready.', 'af_heart', 1);
+  const test = await synthesize(init.checkSpeech ? CHECK_TEXT : 'Ready.', CHECK_VOICE, 1);
   if (!test.samples.length || test.samples.some((value) => !Number.isFinite(value))) {
     throw new AppError('E_MODEL_INIT', `Readiness test produced invalid audio on ${init.backend}`);
+  }
+  if (init.checkSpeech && !soundsLikeCpu(test.samples)) {
+    throw new AppError('E_WEBGPU_DISTORTED', 'The GPU render of the check sentence differs from the CPU render');
   }
   const threads = init.backend === 'wasm' ? Number(env.backends.onnx.wasm?.numThreads ?? 1) : 0;
   return {

@@ -102,8 +102,8 @@ export function ModelManagerCard({ state, variantId }: { state: ModelState | nul
           </div>
         </div>
       )}
-      {state?.error?.code === 'E_WEBGPU_UNAVAILABLE' && status === 'ready' && (
-        <p className="mt-3 text-[12px] text-warning">WebGPU failed its readiness test on this device, so Kokoro is running on the CPU.</p>
+      {state?.error?.code.startsWith('E_WEBGPU_') && status === 'ready' && (
+        <p className="mt-3 text-[12px] text-warning">{state.error.message}</p>
       )}
 
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">

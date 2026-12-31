@@ -7,6 +7,8 @@ export interface WorkerInit {
   revision: string;
   dtype: string;
   backend: BackendId;
+  /** Compare a long sentence with the CPU's render before trusting this backend. */
+  checkSpeech: boolean;
   /** Absolute URL of the bundled ONNX Runtime WebAssembly files. */
   wasmPaths: string;
   cacheName: string;
