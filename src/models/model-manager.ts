@@ -1,6 +1,6 @@
 import type { TTSProvider } from '@/engine/contracts/tts-provider';
 import { KokoroProvider } from '@/engine/kokoro/kokoro-provider';
-import { voiceFilePath } from '@/engine/kokoro/voices';
+import { voiceFilePaths } from '@/engine/kokoro/blend';
 import { PiperProvider } from '@/engine/piper/piper-provider';
 import { getNepaliVoice, getPack, packBytes, packFiles, VOICE_PACKS } from '@/engine/piper/voices';
 import { AppError, toErrorInfo } from '@/shared/errors';
@@ -313,7 +313,7 @@ export class ModelManager {
       await this.ensurePack(nepali.packId);
       return;
     }
-    await ensureFile(voiceFilePath(voice), signal ?? new AbortController().signal, () => undefined);
+    for (const path of voiceFilePaths(voice)) await ensureFile(path, signal ?? new AbortController().signal, () => undefined);
   }
 
   /** Backends to try, best first. A variant never runs on a backend it is not verified for. */

@@ -350,6 +350,15 @@ function EngineSection({ settings, update }: { settings: Settings; update: (patc
             ))}
           </Select>
         </Field>
+        <Field label="Start playing after" description="On a slow computer, a few sentences of head start prevent pauses while listening. Audio starts later.">
+          <Select label="Start buffer" value={String(settings.startBufferSentences)} onChange={(value) => void update({ startBufferSentences: Number(value) })}>
+            {[1, 2, 3, 5, 8].map((n) => (
+              <option key={n} value={n}>
+                {n === 1 ? 'Right away' : `${n} sentences`}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Unload when idle" description="Frees the model's memory after this long without playback.">
           <Select label="Idle unload" value={String(settings.idleUnloadMinutes)} onChange={(value) => void update({ idleUnloadMinutes: Number(value) })}>
             {[2, 5, 10, 30, 60].map((n) => (

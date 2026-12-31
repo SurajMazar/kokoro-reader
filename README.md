@@ -20,6 +20,7 @@ Select a paragraph and click the speaker. Right-click to read a whole page. Open
 - **Follow along.** Sentence and paragraph highlighting through the CSS Custom Highlight API (the page's DOM is never modified), with auto-scroll that yields when you scroll.
 - **Player everywhere.** In-page player (mini, compact, expanded), popup, and side panel: play/pause, previous/next sentence and paragraph, seek, volume, speed 0.5–3× with natural pitch, voice switching.
 - **28 English Kokoro voices** (US and UK) with previews, favorites, recents and voice profiles (docs, news, novels, casual).
+- **Voice blending.** Mix two Kokoro voices into one of your own and use it anywhere a voice can be chosen.
 - **Nepali.** 19 Nepali voices (Piper). Nepali text is detected sentence by sentence and read by your Nepali voice automatically, so pages that mix Nepali and English just work. Each voice pack (60 or 73 MB) downloads on first use.
 - **Listen Later** queue that plays back to back, bookmarks, and optional local history with resume.
 - **Your own text.** Paste, type or import `.txt`/`.md`/`.html`, then export a WAV file.
@@ -123,8 +124,8 @@ site/           the project website (Three.js), published to GitHub Pages by .gi
 
 ## Tests
 
-- **107 unit and integration tests**: text segmentation and normalization, article detection on real news-site layouts, Nepali detection and voice routing, update checks, phonemes checked against native espeak-ng and phoneme ids against piper-tts itself, per-sentence voice routing, message validation, settings, errors, WAV encoding, the synthesis queue, DOM extraction against the fixture sites, verified downloads with resume and corruption recovery, and the full playback pipeline with a fake engine.
-- **14 end-to-end tests** in real Chromium with real inference: select-and-click playback, a mixed Nepali and English page with real Piper inference and Nepali WAV export, page reading with highlighting, every player control, cross-tab playback, session replacement without stale audio, recovery after the audio engine is unloaded, dynamic/SPA/RTL pages, floating-button placement in nested scroll containers, the Smart Reader, WAV export validity (header, duration, non-silent), and model cache persistence across a browser restart with corruption recovery.
+- **121 unit and integration tests**: text segmentation and normalization, article detection on real news-site layouts, Nepali detection and voice routing, update checks, phonemes checked against native espeak-ng and phoneme ids against piper-tts itself, per-sentence voice routing, message validation, settings, errors, WAV encoding, the synthesis queue, DOM extraction against the fixture sites, verified downloads with resume and corruption recovery, and the full playback pipeline with a fake engine.
+- **15 end-to-end tests** in real Chromium with real inference: select-and-click playback, a mixed Nepali and English page with real Piper inference and Nepali WAV export, page reading with highlighting, every player control, cross-tab playback, session replacement without stale audio, recovery after the audio engine is unloaded, dynamic/SPA/RTL pages, floating-button placement in nested scroll containers, the Smart Reader, WAV export validity (header, duration, non-silent), and model cache persistence across a browser restart with corruption recovery.
 - **Speech verification**: Whisper transcribes exported audio for each supported configuration (0 % word error rate).
 
 ## Known limitations
@@ -134,7 +135,7 @@ site/           the project website (Three.js), published to GitHub Pages by .gi
 - **WebGPU** is used only with the full-precision model; the 8-bit and fp16 models produced garbled audio on WebGPU in testing, so they always run on the CPU. WebGPU results can vary by GPU and driver; a failed test inference falls back to the CPU automatically.
 - **Pages Chrome protects** (chrome:// pages, the Web Store, other extensions) cannot be read. The built-in PDF viewer cannot be scripted, but *Read with Kokoro* on a selection there still works (without highlighting).
 - **Cross-origin iframes and closed shadow roots** on a page are not extracted; select the text to read it.
-- **CPU speed.** On WebAssembly, Kokoro synthesizes at roughly real time (real-time factor 0.95 on an idle Apple M4, 1.15 under heavy CPU load), so busy machines may pause briefly between sentences. The WebGPU model is about 4× faster.
+- **CPU speed.** On WebAssembly, Kokoro synthesizes at roughly real time (real-time factor 0.95 on an idle Apple M4, 1.15 under heavy CPU load), so busy machines may pause briefly between sentences; *Settings → AI Engine → Start playing after* builds up a few sentences first. The WebGPU model is about 4× faster.
 - **Highlighting** follows sentences, not individual words.
 - **Speed changes** apply instantly through pitch-preserving playback rate; very high speeds may sound processed.
 - **Import** supports plain text, Markdown and HTML. PDF and Word files must be converted to text first.

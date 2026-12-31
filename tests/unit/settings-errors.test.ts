@@ -4,11 +4,12 @@ import { clampRate, DEFAULT_SETTINGS, normalizeSettings } from '@/shared/setting
 
 describe('settings', () => {
   it('fills defaults and drops wrongly typed or unknown values', () => {
-    const settings = normalizeSettings({ rate: 'fast', voice: 'bf_emma', unknown: 1, favoriteVoices: 'af_heart', prefetchSentences: 99 });
+    const settings = normalizeSettings({ rate: 'fast', voice: 'bf_emma', unknown: 1, favoriteVoices: 'af_heart', prefetchSentences: 99, startBufferSentences: 0 });
     expect(settings.rate).toBe(DEFAULT_SETTINGS.rate);
     expect(settings.voice).toBe('bf_emma');
     expect(settings.favoriteVoices).toEqual(DEFAULT_SETTINGS.favoriteVoices);
     expect(settings.prefetchSentences).toBe(8);
+    expect(settings.startBufferSentences).toBe(1);
     expect('unknown' in settings).toBe(false);
     expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
   });

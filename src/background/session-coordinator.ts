@@ -54,6 +54,7 @@ export function engineConfig(settings: Settings): EngineConfig {
     variantId: settings.variantId,
     backend: settings.backend,
     prefetchSentences: settings.prefetchSentences,
+    startBufferSentences: settings.startBufferSentences,
   };
 }
 

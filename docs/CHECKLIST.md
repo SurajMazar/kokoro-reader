@@ -32,6 +32,8 @@ Status of every requirement in the product brief. ✅ done and verified · 🟡 
 | Model manager: download, pause, resume, retry, validate, clear, re-download, size, backend, last used | ✅ | Options → AI Engine / Model Storage |
 | Version migration | 🟡 | Cache name and manifest are versioned (`kokoro-reader-models-v1`, pinned revision); no second version exists yet to migrate from |
 | Voices: real catalogue, preview, favorites, recents, default, search, language filter | ✅ | 28 English voices with author-published grades |
+| Voice blending: mix, preview, save, delete, use everywhere, export | ✅ | `blend.test.ts`, `blend.spec.ts` (real inference) |
+| Optional start buffer (N sentences before playback) | ✅ | Integration tests + `blend.spec.ts` |
 | Text preprocessing: Unicode, whitespace, sentences, numbers, abbreviations, URLs, e-mails, punctuation, language check | ✅ | `tests/unit/text.test.ts`, `speech.test.ts` |
 | Token-aware chunking within the 510-token limit | ✅ | Worker splits recursively at clause boundaries |
 | Producer–consumer pipeline with priorities and cancellation | ✅ | `SynthesisQueue` tests |

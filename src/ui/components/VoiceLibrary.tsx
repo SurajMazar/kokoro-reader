@@ -1,5 +1,7 @@
 import { Check, Download, Loader2, Play, Search, Star, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { isBlend, voiceParts } from '@/engine/kokoro/blend';
+import { getKokoroVoice } from '@/engine/kokoro/voices';
 import { getNepaliVoice, getPack, isNepaliVoice, packBytes, VOICE_PACKS } from '@/engine/piper/voices';
 import { request } from '@/shared/messages/bus';
 import type { Settings } from '@/shared/settings';
@@ -7,6 +9,7 @@ import type { VoiceInfo, VoicePackState } from '@/shared/types';
 import { formatBytes } from '@/shared/utils/format';
 import { useModelState } from '../hooks';
 import { cx, IconButton, Segmented } from './primitives';
+import { VoiceBlender } from './VoiceBlender';
 
 function packLine(state: VoicePackState | undefined, packId: string): string {
   if (!state) return `${formatBytes(packBytes(getPack(packId)))}, downloads on first use`;
@@ -59,7 +62,7 @@ export function VoiceLibrary({
   }, [voices, query, language, settings.favoriteVoices]);
   const recent = settings.recentVoices.map((id) => voices.find((voice) => voice.id === id)).filter(Boolean) as VoiceInfo[];
 
-  async function preview(voice: VoiceInfo) {
+  async function preview(voice: Pick<VoiceInfo, 'id' | 'engine'>) {
     setPreviewing(voice.id);
     setError(null);
     try {
@@ -77,6 +80,25 @@ export function VoiceLibrary({
     else if (isBrowser) await update({ browserVoice: voice.id });
     else await update({ voice: voice.id, recentVoices: [voice.id, ...settings.recentVoices.filter((id) => id !== voice.id)].slice(0, 6) });
     await request('session/set', { voice: voice.id }).catch(() => undefined);
+  }
+
+  async function saveBlend(id: string) {
+    await update({ voiceBlends: [id, ...settings.voiceBlends], voice: id, recentVoices: [id, ...settings.recentVoices.filter((item) => item !== id)].slice(0, 6) });
+    await request('session/set', { voice: id }).catch(() => undefined);
+  }
+
+  /** Whatever used the blend falls back to its main voice. */
+  async function deleteBlend(id: string) {
+    const main = voiceParts(id)[0]!.id;
+    const inUse = settings.voice === id;
+    await update({
+      voiceBlends: settings.voiceBlends.filter((item) => item !== id),
+      favoriteVoices: settings.favoriteVoices.filter((item) => item !== id),
+      recentVoices: settings.recentVoices.filter((item) => item !== id),
+      profiles: settings.profiles.map((profile) => (profile.voice === id ? { ...profile, voice: main } : profile)),
+      ...(inUse ? { voice: main } : {}),
+    });
+    if (inUse) await request('session/set', { voice: main }).catch(() => undefined);
   }
 
   function toggleFavorite(id: string) {
@@ -118,6 +140,14 @@ export function VoiceLibrary({
           ))}
         </div>
       )}
+      {!isBrowser && !compact && (
+        <VoiceBlender
+          saved={settings.voiceBlends}
+          previewing={previewing}
+          onPreview={(id) => void preview({ id, engine: 'kokoro' })}
+          onSave={(id) => void saveBlend(id)}
+        />
+      )}
       {error && (
         <p role="alert" className="mt-2 text-[12px] text-danger">
           {error}
@@ -127,12 +157,13 @@ export function VoiceLibrary({
         {filtered.map((voice) => {
           const selected = isSelected(voice);
           const nepali = getNepaliVoice(voice.id);
+          const blend = isBlend(voice.id);
           const favorite = settings.favoriteVoices.includes(voice.id);
           return (
             <li key={voice.id} className={cx('flex items-center gap-2 px-3 py-2', selected && 'bg-accent-soft')}>
               <button type="button" onClick={() => void choose(voice)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-pressed={selected}>
                 <span className={cx('grid size-8 flex-none place-items-center rounded-full text-[12px] font-semibold', voice.gender === 'Female' ? 'bg-[#f3e8ff] text-[#7c3aed] dark:bg-[#3b2a5c] dark:text-[#c4b5fd]' : 'bg-[#e0f2fe] text-[#0369a1] dark:bg-[#123047] dark:text-[#7dd3fc]')}>
-                  {initials(voice.name)}
+                  {blend ? voiceParts(voice.id).map((part) => getKokoroVoice(part.id)!.name[0]) : initials(voice.name)}
                 </span>
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -143,7 +174,9 @@ export function VoiceLibrary({
                   <span className="block truncate text-[11.5px] text-muted">
                     {nepali
                       ? `${voice.languageLabel} · ${voice.gender} · ${packLine(model?.packs[nepali.packId], nepali.packId)}`
-                      : `${voice.languageLabel} · ${voice.engine === 'kokoro' ? `${voice.gender} · grade ${voice.overallGrade}` : voice.traits}`}
+                      : blend
+                        ? `${voice.languageLabel} · blend`
+                        : `${voice.languageLabel} · ${voice.engine === 'kokoro' ? `${voice.gender} · grade ${voice.overallGrade}` : voice.traits}`}
                   </span>
                 </span>
               </button>
@@ -153,6 +186,11 @@ export function VoiceLibrary({
               <IconButton label={favorite ? `Remove ${voice.name} from favorites` : `Add ${voice.name} to favorites`} active={favorite} onClick={() => toggleFavorite(voice.id)}>
                 <Star size={15} fill={favorite ? 'currentColor' : 'none'} />
               </IconButton>
+              {blend && (
+                <IconButton label={`Delete blend ${voice.name}`} onClick={() => void deleteBlend(voice.id)}>
+                  <Trash2 size={14} />
+                </IconButton>
+              )}
             </li>
           );
         })}
