@@ -442,6 +442,85 @@ describe('ModelManager backend selection', () => {
     expect(state.error?.code).toBe('E_WEBGPU_UNAVAILABLE');
   });
 
+  describe('GPUs that distort speech', () => {
+    const APPLE = { vendor: 'apple', architecture: 'metal-3' };
+    const INTEL = { vendor: 'intel', architecture: 'gen-12lp' };
+
+    function managerOn(gpu: { vendor: string; architecture: string }, distorts = false) {
+      const tried: string[] = [];
+      const manager = new ModelManager({
+        onState: () => undefined,
+        hasWebGpu: () => true,
+        detectGpu: async () => gpu,
+        createProvider: (_variant, backend, checkSpeech) =>
+          ({
+            ready: null,
+            async initialize(this: { ready: unknown }) {
+              tried.push(checkSpeech ? `${backend}+check` : backend);
+              if (checkSpeech && distorts) throw new AppError('E_WEBGPU_DISTORTED');
+              this.ready = { backend, crossOriginIsolated: true, threads: 4, initMs: 3 };
+              return this.ready;
+            },
+            async dispose() {},
+          }) as unknown as KokoroProvider,
+      });
+      return { manager, tried };
+    }
+
+    beforeEach(() => {
+      const items = new Map<string, string>();
+      vi.stubGlobal('localStorage', { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value) });
+    });
+
+    it('checks the speech of a GPU once, then trusts it', async () => {
+      const first = managerOn(APPLE);
+      await first.manager.ensureReady('fp32', 'auto');
+      const second = managerOn(APPLE);
+      await second.manager.ensureReady('fp32', 'auto');
+      expect([...first.tried, ...second.tried]).toEqual(['webgpu+check', 'webgpu']);
+      expect(second.manager.getState().error).toBeNull();
+    });
+
+    it('checks again when the GPU changes', async () => {
+      await managerOn(APPLE).manager.ensureReady('fp32', 'auto');
+      const other = managerOn({ vendor: 'amd', architecture: 'rdna-3' });
+      await other.manager.ensureReady('fp32', 'auto');
+      expect(other.tried).toEqual(['webgpu+check']);
+    });
+
+    it('uses the CPU when the GPU distorts speech, says why, and remembers it', async () => {
+      const first = managerOn(APPLE, true);
+      await first.manager.ensureReady('fp32', 'auto');
+      expect(first.tried).toEqual(['webgpu+check', 'wasm']);
+      expect(first.manager.getState()).toMatchObject({ status: 'ready', activeBackend: 'wasm', error: { code: 'E_WEBGPU_DISTORTED' } });
+
+      const second = managerOn(APPLE, true);
+      await second.manager.ensureReady('fp32', 'webgpu');
+      expect(second.tried).toEqual(['wasm']);
+      expect(second.manager.getState().error?.code).toBe('E_WEBGPU_DISTORTED');
+    });
+
+    it('avoids Intel GPUs on Auto, and checks them when WebGPU is chosen', async () => {
+      const { manager, tried } = managerOn(INTEL);
+      await manager.ensureReady('fp32', 'auto');
+      expect(tried).toEqual(['wasm']);
+      expect(manager.getState().error?.code).toBe('E_WEBGPU_UNRELIABLE');
+      await manager.ensureReady('fp32', 'webgpu');
+      expect(tried).toEqual(['wasm', 'webgpu+check']);
+      expect(manager.getState()).toMatchObject({ activeBackend: 'webgpu', error: null });
+    });
+
+    it('applies a changed backend without waiting for the engine to unload', async () => {
+      const { manager, tried } = managerOn(APPLE);
+      await manager.ensureReady('fp32', 'auto');
+      await manager.ensureReady('fp32', 'webgpu');
+      expect(tried).toEqual(['webgpu+check']);
+      await manager.ensureReady('fp32', 'wasm');
+      expect(tried).toEqual(['webgpu+check', 'wasm']);
+      expect(manager.getState().activeBackend).toBe('wasm');
+    });
+  });
+
   it('validation finishes in a settled state (never stuck on "verifying")', async () => {
     vi.stubGlobal('caches', {
       open: async () => ({

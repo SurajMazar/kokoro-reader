@@ -11,6 +11,8 @@ import { KOKORO_VOICES } from './voices';
 export interface KokoroProviderOptions {
   variant: ModelVariant;
   backend: BackendId;
+  /** Compare a long sentence with the CPU's render before trusting the backend. */
+  checkSpeech?: boolean;
   /** Creates the worker; injectable for tests. */
   createWorker?: () => Worker;
   /** Called when the worker dies so the owner can surface E_WORKER_CRASHED and rebuild. */
@@ -50,6 +52,7 @@ export class KokoroProvider implements TTSProvider {
       revision: MODEL_REVISION,
       dtype: this.options.variant.dtype,
       backend: this.options.backend,
+      checkSpeech: this.options.checkSpeech ?? false,
       wasmPaths: new URL('/ort/', location.href).href,
       cacheName: MODEL_CACHE,
     });

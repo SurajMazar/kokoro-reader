@@ -83,7 +83,7 @@ Design points:
 - Files are fetched from commit-pinned URLs, streamed into IndexedDB in 8 MB chunks (resumable with HTTP Range after a pause or a dropped connection), hashed, and only then written to Cache Storage with a verification header.
 - transformers.js is configured with a custom cache that serves only verified entries and a remote host of `kokoro-reader.invalid`, so a cache miss fails instead of downloading unverified bytes.
 - ONNX Runtime's WebAssembly files ship inside the extension (`/ort/`); nothing executable is loaded remotely.
-- Initialization runs a real test inference. With **Auto**, the fp16/fp32 variants try WebGPU first and fall back to multithreaded WASM if that test fails; the 8-bit default goes straight to WASM, where it is fastest. The UI shows the backend that actually passed.
+- Initialization runs a real test inference. With **Auto**, the fp16/fp32 variants try WebGPU first and fall back to multithreaded WASM if that test fails; the 8-bit default goes straight to WASM, where it is fastest. The first time a GPU is used (and after each browser update) the test is a long sentence whose loudness per frequency band must match a stored CPU render (`src/engine/kokoro/gpu-check.ts`), because some GPUs distort speech without an error. Auto skips Intel GPUs, where the distortion depends on the sentence. The UI shows the backend that actually passed.
 - The model is unloaded (offscreen document closed) after a configurable idle time; a paused session is restored from `chrome.storage.session` on resume.
 
 ## Nepali voices (Piper)

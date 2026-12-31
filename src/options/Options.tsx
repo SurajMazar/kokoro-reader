@@ -338,7 +338,7 @@ function EngineSection({ settings, update }: { settings: Settings; update: (patc
           </Select>
         </Field>
         <p className="pb-3 text-[12px] text-muted">{MODEL_VARIANTS.find((v) => v.id === settings.variantId)?.description}</p>
-        <Field label="Execution backend" description="Auto uses WebGPU for the full-precision model when available (falling back to WebAssembly if it fails a real test inference). The 8-bit and fp16 models always run on WebAssembly.">
+        <Field label="Execution backend" description="If voices sound distorted, choose WebAssembly. Auto uses WebGPU for the full-precision model when the GPU passes a speech check, except on Intel GPUs, which can distort some sentences. The 8-bit and fp16 models always run on WebAssembly. Changes apply the next time you start listening.">
           <Segmented label="Backend" value={settings.backend} onChange={(backend) => void update({ backend })} options={[{ value: 'auto', label: 'Auto' }, { value: 'webgpu', label: 'WebGPU' }, { value: 'wasm', label: 'WebAssembly' }]} />
         </Field>
         <Field label="Generate ahead" description="Sentences synthesized before they are needed.">

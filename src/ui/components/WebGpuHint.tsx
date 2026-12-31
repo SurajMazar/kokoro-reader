@@ -1,5 +1,6 @@
 import { Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { detectGpu, isUnreliableGpu, readVerdict } from '@/models/gpu';
 import { getVariant, variantDownloadBytes } from '@/models/registry';
 import type { Settings } from '@/shared/settings';
 import { formatBytes } from '@/shared/utils/format';
@@ -8,12 +9,12 @@ import { Button } from './primitives';
 /**
  * Suggests the WebGPU-capable model when this device has a GPU adapter. It is
  * a suggestion, not automatic, because it means a larger download and more memory.
+ * GPUs known to distort the voices are not suggested.
  */
 export function WebGpuHint({ settings, update }: { settings: Settings; update: (patch: Partial<Settings>) => Promise<void> }) {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
-    const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-    void gpu?.requestAdapter().then((adapter) => setAvailable(Boolean(adapter))).catch(() => setAvailable(false));
+    void detectGpu().then((gpu) => setAvailable(Boolean(gpu && !isUnreliableGpu(gpu) && readVerdict(gpu) !== 'distorted')));
   }, []);
   if (!available || settings.variantId === 'fp32' || settings.backend === 'wasm' || settings.engine !== 'kokoro') return null;
   const fp32 = getVariant('fp32');

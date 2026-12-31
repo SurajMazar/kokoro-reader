@@ -46,6 +46,17 @@ On the CPU, Kokoro runs at roughly real-time speed: comfortably ahead on an idle
 
 ## Limits of these measurements
 
-- One machine. WebGPU behaviour depends on the GPU and driver; on other hardware a variant could behave differently, which is why WebGPU always runs a real test inference and falls back to WebAssembly on failure.
+- One machine. WebGPU behaviour depends on the GPU and driver; on other hardware a variant could behave differently, which is why WebGPU always runs a real test inference and falls back to WebAssembly on failure. See the speech check below.
+
+## GPU speech check
+
+`src/engine/kokoro/gpu-check.ts` compares the loudness of a 10-second sentence in five frequency bands, per half second, with a stored WebAssembly render. Largest difference measured with fp32:
+
+| Recording | Largest difference |
+| --- | --- |
+| Apple M4, WebGPU vs WebAssembly, 6 sentences | 1 dB |
+| Intel Iris Xe, WebGPU vs WebAssembly, the 3 distorted sentences attached to [onnxruntime#29807](https://github.com/microsoft/onnxruntime/issues/29807) | 13, 19 and 20 dB |
+
+More than 5 dB fails the check. The Intel recordings are other people's; the check itself has not been run on an Intel GPU.
 - Headless Chromium. A desktop Chrome window can differ slightly in timing.
 - Memory is the browser's attribution for the offscreen document and its worker; total process memory is higher.

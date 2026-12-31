@@ -7,22 +7,31 @@ import { AppError, toErrorInfo } from '@/shared/errors';
 import type { BackendId, BackendPreference, ModelState, VoicePackState } from '@/shared/types';
 import { deletePartials } from '@/shared/storage/idb';
 import { cachedBytes, clearModelCache, deleteCached, ensureFile, isCached, validateCached, type FileProgress } from './model-store';
+import { detectGpu, isUnreliableGpu, readVerdict, saveVerdict, type GpuInfo } from './gpu';
 import { getVariant, variantDownloadBytes, variantFiles, type ModelVariant } from './registry';
 
 export interface ModelManagerOptions {
   onState: (state: ModelState) => void;
   onDiagnostic?: (kind: 'model-init' | 'download' | 'error', data: Record<string, number | string | boolean | null>) => void;
   /** Overridable for tests. */
-  createProvider?: (variant: ModelVariant, backend: BackendId) => KokoroProvider;
+  createProvider?: (variant: ModelVariant, backend: BackendId, checkSpeech: boolean) => KokoroProvider;
   /** Overridable for tests. */
   createPiper?: () => PiperProvider;
   hasWebGpu?: () => boolean;
+  /** Overridable for tests. */
+  detectGpu?: () => Promise<GpuInfo | null>;
 }
 
 function initialPacks(): Record<string, VoicePackState> {
   return Object.fromEntries(
     VOICE_PACKS.map((pack) => [pack.id, { status: 'not-downloaded', progress: null, bytes: packBytes(pack), error: null } satisfies VoicePackState]),
   );
+}
+
+/** Why the engine runs on the CPU although WebGPU was preferred. */
+function fallbackReason(error: unknown): AppError {
+  if (error instanceof AppError && (error.code === 'E_WEBGPU_DISTORTED' || error.code === 'E_WEBGPU_UNRELIABLE')) return error;
+  return new AppError('E_WEBGPU_UNAVAILABLE', String((error as Error).message ?? error));
 }
 
 /**
@@ -33,6 +42,7 @@ export class ModelManager {
   private state: ModelState;
   private provider: KokoroProvider | null = null;
   private providerVariant: string | null = null;
+  private providerPreference: BackendPreference | null = null;
   private downloadAbort: AbortController | null = null;
   private downloadPromise: Promise<void> | null = null;
   private readyPromise: Promise<KokoroProvider> | null = null;
@@ -322,9 +332,17 @@ export class ModelManager {
     return ['webgpu', 'wasm'];
   }
 
+  /** Why this GPU should not be used even though WebGPU works, or null. */
+  private gpuProblem(gpu: GpuInfo | null, preference: BackendPreference): AppError | null {
+    if (!gpu) return null;
+    if (readVerdict(gpu) === 'distorted') return new AppError('E_WEBGPU_DISTORTED', 'This GPU failed the speech check before');
+    if (preference === 'auto' && isUnreliableGpu(gpu)) return new AppError('E_WEBGPU_UNRELIABLE', `${gpu.vendor} ${gpu.architecture}`);
+    return null;
+  }
+
   /** Downloads if needed, then initializes the model, falling back from WebGPU to WASM. */
   ensureReady(variantId: string, preference: BackendPreference): Promise<KokoroProvider> {
-    if (this.provider?.ready && this.providerVariant === variantId) {
+    if (this.provider?.ready && this.providerVariant === variantId && this.servesPreference(preference)) {
       this.set({ lastUsed: Date.now() });
       return Promise.resolve(this.provider);
     }
@@ -334,6 +352,11 @@ export class ModelManager {
     return this.readyPromise;
   }
 
+  /** Whether the loaded engine is what this preference would load, so a changed backend setting takes effect. */
+  private servesPreference(preference: BackendPreference): boolean {
+    return preference === this.providerPreference || this.provider?.ready?.backend === preference;
+  }
+
   private async initialize(variantId: string, preference: BackendPreference): Promise<KokoroProvider> {
     const variant = getVariant(variantId);
     if (!(await this.isDownloaded(variantId))) await this.download(variantId);
@@ -341,14 +364,23 @@ export class ModelManager {
     await this.unloadKokoro();
     this.set({ variantId, status: 'initializing', error: null });
     let lastError: unknown = null;
-    for (const backend of this.backendOrder(variant, preference)) {
+    const order = this.backendOrder(variant, preference);
+    const gpu = order.includes('webgpu') ? await (this.options.detectGpu ?? detectGpu)() : null;
+    for (const backend of order) {
+      if (backend === 'webgpu') {
+        lastError = this.gpuProblem(gpu, preference);
+        if (lastError) continue;
+      }
+      const checkSpeech = backend === 'webgpu' && !(gpu && readVerdict(gpu) === 'ok');
       const provider = this.options.createProvider
-        ? this.options.createProvider(variant, backend)
-        : new KokoroProvider({ variant, backend, onCrash: (error) => this.handleCrash(error) });
+        ? this.options.createProvider(variant, backend, checkSpeech)
+        : new KokoroProvider({ variant, backend, checkSpeech, onCrash: (error) => this.handleCrash(error) });
       try {
         const readiness = await provider.initialize();
+        if (checkSpeech && gpu) saveVerdict(gpu, 'ok');
         this.provider = provider;
         this.providerVariant = variantId;
+        this.providerPreference = preference;
         this.set({
           status: 'ready',
           activeBackend: readiness.backend,
@@ -358,7 +390,7 @@ export class ModelManager {
           lastUsed: Date.now(),
           progress: null,
           cachedBytes: await cachedBytes().catch(() => this.state.cachedBytes),
-          error: lastError ? new AppError('E_WEBGPU_UNAVAILABLE', String((lastError as Error).message ?? lastError)).toInfo() : null,
+          error: lastError ? fallbackReason(lastError).toInfo() : null,
         });
         this.options.onDiagnostic?.('model-init', {
           variant: variantId,
@@ -371,6 +403,7 @@ export class ModelManager {
         return provider;
       } catch (error) {
         lastError = error;
+        if (gpu && error instanceof AppError && error.code === 'E_WEBGPU_DISTORTED') saveVerdict(gpu, 'distorted');
         await provider.dispose().catch(() => undefined);
       }
     }
