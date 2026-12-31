@@ -38,6 +38,8 @@ export interface EngineConfig {
   variantId: string;
   backend: BackendPreference;
   prefetchSentences: number;
+  /** Sentences that must be ready before audio starts (1 = start as soon as possible). */
+  startBufferSentences: number;
 }
 
 export interface ExportResult {

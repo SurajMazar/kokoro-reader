@@ -1,6 +1,7 @@
 import { request } from '@/shared/messages/bus';
 import type { ControlAction } from '@/shared/messages/contract';
 import { SPEED_PRESETS, type PlayerMode, type Settings } from '@/shared/settings';
+import { blendInfo } from '@/engine/kokoro/blend';
 import type { ModelState, PlaybackState, VoiceInfo } from '@/shared/types';
 import { waitingText } from '@/shared/engine-status';
 import { formatDuration } from '@/shared/utils/format';
@@ -216,10 +217,13 @@ export class FloatingPlayer {
 
     if (this.mode === 'expanded') {
       const voice = h('select', { 'aria-label': 'Voice' }) as HTMLSelectElement;
-      const list = this.voices.length ? this.voices : [{ id: state.voice, name: this.voiceName(state.voice), languageLabel: '' } as VoiceInfo];
+      const speaking = state.speakingVoice ?? state.voice;
+      // The list is loaded once per page; a blend saved since then is added here.
+      const known = this.voices.some((item) => item.id === speaking);
+      const list = known ? this.voices : [{ id: speaking, name: this.voiceName(speaking), languageLabel: '' } as VoiceInfo, ...this.voices];
       for (const option of list) {
         const element = h('option', { value: option.id }, [option.languageLabel ? `${option.name} · ${option.languageLabel}` : option.name]);
-        if (option.id === (state.speakingVoice ?? state.voice)) element.setAttribute('selected', '');
+        if (option.id === speaking) element.setAttribute('selected', '');
         voice.append(element);
       }
       voice.addEventListener('change', () => this.set({ voice: voice.value }));
@@ -246,7 +250,7 @@ export class FloatingPlayer {
   }
 
   private voiceName(id: string): string {
-    return this.voices.find((voice) => voice.id === id)?.name ?? id.replace(/^[a-z]{2}_/, '').replace(/^\w/, (c) => c.toUpperCase());
+    return this.voices.find((voice) => voice.id === id)?.name ?? blendInfo(id)?.name ?? id.replace(/^[a-z]{2}_/, '').replace(/^\w/, (c) => c.toUpperCase());
   }
 
   private async loadVoices() {

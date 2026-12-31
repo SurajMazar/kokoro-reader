@@ -6,7 +6,8 @@
  * Each sentence is synthesized as its own clip, so the highlighted sentence
  * always matches the audio exactly (no timing estimation). Playback starts
  * as soon as the first clip is ready while the next few are generated in the
- * background. Speed changes use the audio element's pitch-preserving
+ * background, or, with a start buffer, once the next few sentences are ready
+ * too. Speed changes use the audio element's pitch-preserving
  * playbackRate, so they apply instantly without regenerating audio.
  *
  * Each sentence picks its voice: Devanagari sentences are read by the Nepali
@@ -235,6 +236,8 @@ export class PlaybackController {
       return;
     }
     if (this.session?.id !== sessionId) return;
+    // Paused while the engine was loading: Play starts it (see control()).
+    if (this.session.status === 'paused') return;
     void this.playFrom(this.session.index);
   }
 
@@ -375,7 +378,7 @@ export class PlaybackController {
   private schedule(index: number) {
     const s = this.session;
     if (!s || s.config.engine !== 'kokoro') return;
-    const ahead = s.config.prefetchSentences;
+    const ahead = Math.max(s.config.prefetchSentences, s.config.startBufferSentences - 1);
     this.queue.rescore((key) => {
       const sentence = Number(key.split(':')[2]);
       if (!key.startsWith(`${s.id}:${this.voicesKey()}:`) || sentence < index || sentence > index + ahead) return null;
@@ -393,6 +396,23 @@ export class PlaybackController {
     }
   }
 
+  /**
+   * Waits until the start buffer is full: the sentence at `index` and the ones
+   * after it, so a slow computer has a head start. Only the first sentence may
+   * fail playback; an error in a later one is raised when it is reached.
+   */
+  private async fillStartBuffer(index: number): Promise<Clip> {
+    const s = this.session!;
+    const first = this.requestClip(index, -1);
+    this.schedule(index);
+    const end = Math.min(s.doc.sentences.length, index + s.config.startBufferSentences);
+    const rest: Promise<Clip>[] = [];
+    for (let i = index + 1; i < end; i++) rest.push(this.requestClip(i, i - index));
+    const clip = await first;
+    await Promise.allSettled(rest);
+    return clip;
+  }
+
   // --------------------------------------------------------------- playback
 
   private async playFrom(index: number): Promise<void> {
@@ -400,6 +420,8 @@ export class PlaybackController {
     if (!s) return;
     const token = ++this.playToken;
     this.pendingTail = null;
+    // Paused while the start buffer was filling: finish filling it, even if this sentence is ready.
+    const refill = this.restartOnPlay;
     this.restartOnPlay = false;
     this.browserAbort?.abort();
     this.haltAudio();
@@ -412,7 +434,8 @@ export class PlaybackController {
     s.index = Math.max(0, index);
     // Time to first audio counts from the latest request made before any audio played.
     if (s.firstAudioAt === null) s.requestedAt = performance.now();
-    this.setStatus(this.clips.has(s.index) ? 'playing' : 'buffering');
+    const buffered = s.config.startBufferSentences > 1 && (refill || !this.clips.has(s.index));
+    this.setStatus(this.clips.has(s.index) && !buffered ? 'playing' : 'buffering');
 
     if (s.config.engine === 'browser') {
       await this.playBrowserSentence(token);
@@ -422,7 +445,7 @@ export class PlaybackController {
     let url: string;
     try {
       const ready = this.clips.has(s.index) || this.queue.has(this.clipKey(s.index));
-      const split = ready ? null : fastStartSplit(s.doc.sentences[s.index]!.text);
+      const split = ready || buffered ? null : fastStartSplit(s.doc.sentences[s.index]!.text);
       if (split) {
         const index = s.index;
         const head = await this.synthPart(index, 'head', split[0], -3);
@@ -431,7 +454,7 @@ export class PlaybackController {
         this.pendingTail = { index, token, head, promise };
         url = head.url;
       } else {
-        url = (await this.requestClip(s.index, -1)).url;
+        url = (await (buffered ? this.fillStartBuffer(s.index) : this.requestClip(s.index, -1))).url;
       }
     } catch (error) {
       if (token === this.playToken) this.fail(error);
@@ -542,6 +565,13 @@ export class PlaybackController {
     if (!s) return;
     switch (action) {
       case 'pause':
+        // Paused before any audio is loaded: stop waiting for it, or it would start by itself
+        // once ready. Generation continues, and Play picks up the finished sentences.
+        if (s.config.engine === 'kokoro' && (s.status === 'buffering' || s.status === 'preparing')) {
+          this.playToken += 1;
+          this.pendingTail = null;
+          this.restartOnPlay = true;
+        }
         if (s.config.engine === 'browser') this.deps.browser.pause();
         else this.haltAudio();
         this.setStatus('paused');

@@ -68,7 +68,15 @@ export function useModelState(): [ModelState | null, () => void] {
 export function useVoices(engine: string): VoiceInfo[] {
   const [voices, setVoices] = useState<VoiceInfo[]>([]);
   useEffect(() => {
-    void request('voices/list', {}).then(setVoices).catch(() => setVoices([]));
+    let blends: string | null = null;
+    const load = () => void request('voices/list', {}).then(setVoices).catch(() => setVoices([]));
+    load();
+    // Saved blends are part of the list; reload it when they change.
+    return onSettingsChanged((settings) => {
+      const next = settings.voiceBlends.join();
+      if (next !== blends) load();
+      blends = next;
+    });
   }, [engine]);
   return voices;
 }

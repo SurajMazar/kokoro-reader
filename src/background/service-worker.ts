@@ -5,6 +5,7 @@
  * offscreen document.
  */
 import { checkForUpdate } from '@/shared/updates';
+import { blendInfo } from '@/engine/kokoro/blend';
 import { KOKORO_VOICES } from '@/engine/kokoro/voices';
 import { isNepaliVoice, NEPALI_VOICES, packBytes, VOICE_PACKS } from '@/engine/piper/voices';
 import { emitToTab, listen, request, requestTab } from '@/shared/messages/bus';
@@ -150,7 +151,7 @@ listen({
     },
     'voices/list': async () => {
       const settings = await getSettings();
-      if (settings.engine === 'kokoro') return [...KOKORO_VOICES, ...NEPALI_VOICES];
+      if (settings.engine === 'kokoro') return [...settings.voiceBlends.flatMap((id) => blendInfo(id) ?? []), ...KOKORO_VOICES, ...NEPALI_VOICES];
       await ensureOffscreenDocument();
       return request('offscreen/browser-voices', {});
     },

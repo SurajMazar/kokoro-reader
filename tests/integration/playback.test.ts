@@ -60,7 +60,7 @@ function fakeProvider(log: string[], delay = 0, fail?: (text: string) => boolean
   } as unknown as KokoroProvider;
 }
 
-const config: EngineConfig = { engine: 'kokoro', voice: 'af_heart', nepaliVoice: 'ne_chitwan', browserVoice: null, rate: 1.5, volume: 0.8, variantId: 'q8', backend: 'wasm', prefetchSentences: 2 };
+const config: EngineConfig = { engine: 'kokoro', voice: 'af_heart', nepaliVoice: 'ne_chitwan', browserVoice: null, rate: 1.5, volume: 0.8, variantId: 'q8', backend: 'wasm', prefetchSentences: 2, startBufferSentences: 1 };
 const doc = buildDoc({
   title: 'Story',
   source: 'custom',
@@ -146,6 +146,72 @@ describe('PlaybackController', () => {
     await t.controller.control('previous');
     await t.until((s) => s.sentenceIndex === 0 && s.status === 'playing');
     expect(t.log.length).toBe(before);
+  });
+
+  describe('start buffer', () => {
+    const buffered = { ...config, prefetchSentences: 1, startBufferSentences: 3 };
+
+    it('starts only once the chosen number of sentences is ready', async () => {
+      const t = setup({ delay: 10 });
+      await t.controller.load('s1', doc, 0, buffered);
+      await t.until((s) => s.status === 'buffering');
+      expect(t.audio.paused).toBe(true);
+      await t.until((s) => s.status === 'playing');
+      expect(t.log).toEqual(['af_heart:One is first.', 'af_heart:Two is second.', 'af_heart:Three starts here.']);
+      // The buffered sentences then play without waiting.
+      const from = t.states.length;
+      t.audio.finish();
+      await t.until((s) => s.sentenceIndex === 1 && s.status === 'playing');
+      expect(t.states.slice(from).some((s) => s.status === 'buffering')).toBe(false);
+    });
+
+    it('starts with what is left near the end of the text', async () => {
+      const t = setup();
+      await t.controller.load('s1', doc, 3, { ...buffered, startBufferSentences: 8 });
+      await t.until((s) => s.status === 'playing');
+      expect(t.log).toEqual(['af_heart:Four ends it.']);
+    });
+
+    it('still starts when a later buffered sentence fails', async () => {
+      const t = setup({ fail: (text) => text.startsWith('Three') });
+      await t.controller.load('s1', doc, 0, buffered);
+      expect((await t.until((s) => s.status === 'playing')).sentenceIndex).toBe(0);
+    });
+
+    it('stays paused when paused while filling, and Play uses what was generated', async () => {
+      const t = setup({ delay: 10 });
+      await t.controller.load('s1', doc, 0, buffered);
+      await t.until((s) => s.status === 'buffering');
+      await t.until(() => t.log.length === 2); // the first sentence is ready, the second is running
+      await t.controller.control('pause');
+      const resumed = t.states.length;
+      await t.controller.control('play');
+      expect(t.states.slice(resumed).map((s) => s.status)).toEqual(['buffering', 'playing']);
+      expect(t.log).toHaveLength(3); // the whole buffer, and nothing generated twice
+
+      const other = setup({ delay: 10 });
+      await other.controller.load('s2', doc, 0, buffered);
+      await other.until((s) => s.status === 'buffering');
+      await other.controller.control('pause');
+      await new Promise((r) => setTimeout(r, 80));
+      expect(other.last().status).toBe('paused');
+      expect(other.audio.paused).toBe(true);
+    });
+  });
+
+  it('stays paused when paused while the engine is loading', async () => {
+    const t = setup();
+    let ready = () => {};
+    const provider = await t.models.providerFor('af_heart', 'q8', 'wasm');
+    vi.mocked(t.models.providerFor).mockImplementationOnce(() => new Promise((r) => (ready = () => r(provider))));
+    const loading = t.controller.load('s1', doc, 0, config);
+    await t.controller.control('pause');
+    ready();
+    await loading;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.last().status).toBe('paused');
+    await t.controller.control('play');
+    await t.until((s) => s.status === 'playing');
   });
 
   it('navigates by sentence and paragraph, and seeks', async () => {

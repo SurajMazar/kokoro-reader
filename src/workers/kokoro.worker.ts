@@ -9,6 +9,7 @@
  */
 import { AutoTokenizer, StyleTextToSpeech2Model, Tensor, env, type PreTrainedTokenizer } from '@huggingface/transformers';
 import type { WorkerRequest, WorkerResponse } from '@/engine/contracts/worker-protocol';
+import { mixStyles, voiceParts } from '@/engine/kokoro/blend';
 import { phonemize } from '@/engine/kokoro/phonemize';
 import { voiceFilePath } from '@/engine/kokoro/voices';
 import { toErrorInfo, AppError } from '@/shared/errors';
@@ -67,7 +68,14 @@ function configureRuntime(init: { wasmPaths: string; cacheName: string; reposito
   }
 }
 
+/** Style table of a voice; a blend is mixed from the tables of its voices. */
 async function loadVoice(voice: string): Promise<Float32Array> {
+  const parts = voiceParts(voice);
+  if (parts.length === 1) return loadStyles(voice);
+  return mixStyles(await Promise.all(parts.map(async ({ id, share }) => ({ data: await loadStyles(id), share }))));
+}
+
+async function loadStyles(voice: string): Promise<Float32Array> {
   const cached = voiceCache.get(voice);
   if (cached) return cached;
   if (!loaded) throw new AppError('E_MODEL_INIT', 'Model is not loaded');

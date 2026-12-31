@@ -27,6 +27,7 @@ LISTEN YOUR WAY
 • Read entire pages, or start from any paragraph
 • Smart Reader with table of contents and progress
 • 28 English voices (US and UK), favorites and voice profiles
+• Blend two voices into one of your own
 • 19 Nepali voices: Nepali text is detected and read automatically, even on pages that mix Nepali and English
 • Speed from 0.5× to 3× with natural pitch
 • Sentence and paragraph highlighting that follows along

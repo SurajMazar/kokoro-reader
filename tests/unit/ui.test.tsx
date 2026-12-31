@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { blendInfo } from '@/engine/kokoro/blend';
 import { KOKORO_VOICES } from '@/engine/kokoro/voices';
 import { DEFAULT_SETTINGS } from '@/shared/settings';
 import type { PlaybackState } from '@/shared/types';
@@ -10,6 +11,8 @@ import { createChromeMock } from '../chrome-mock';
 beforeEach(() => {
   vi.stubGlobal('chrome', createChromeMock().contextChrome({ url: 'chrome-extension://test-extension-id/popup/index.html' }));
 });
+
+afterEach(cleanup);
 
 describe('VoiceLibrary', () => {
   it('searches, filters by language, selects and favorites voices', async () => {
@@ -30,6 +33,45 @@ describe('VoiceLibrary', () => {
     await userEvent.clear(screen.getByPlaceholderText('Search voices'));
     await userEvent.click(screen.getByRole('radio', { name: 'UK' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(8);
+  });
+});
+
+describe('voice blends', () => {
+  const BLEND = 'af_heart(50)+bf_emma(50)';
+
+  it('mixes two voices, saves the blend and selects it', async () => {
+    const { VoiceLibrary } = await import('@/ui/components/VoiceLibrary');
+    const update = vi.fn(async () => undefined);
+    render(<VoiceLibrary voices={[...KOKORO_VOICES]} settings={DEFAULT_SETTINGS} update={update} />);
+    expect(screen.getByText('50% Heart, 50% Emma · US pronunciation')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save and use' }));
+    expect(update).toHaveBeenCalledWith({ voiceBlends: [BLEND], voice: BLEND, recentVoices: [BLEND] });
+
+    await userEvent.selectOptions(screen.getByLabelText('Second voice'), 'af_heart');
+    expect(screen.getByText('Choose two different voices.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save and use' })).toBeDisabled();
+  });
+
+  it('deleting a blend moves everything that used it to its main voice', async () => {
+    const { VoiceLibrary } = await import('@/ui/components/VoiceLibrary');
+    const update = vi.fn(async () => undefined);
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      voice: BLEND,
+      voiceBlends: [BLEND],
+      favoriteVoices: ['bf_emma', BLEND],
+      recentVoices: [BLEND],
+      profiles: [{ id: 'p', name: 'P', voice: BLEND, rate: 1 }],
+    };
+    render(<VoiceLibrary voices={[blendInfo(BLEND)!, ...KOKORO_VOICES]} settings={settings} update={update} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete blend Heart 50 + Emma 50' }));
+    expect(update).toHaveBeenCalledWith({
+      voiceBlends: [],
+      favoriteVoices: ['bf_emma'],
+      recentVoices: [],
+      profiles: [{ id: 'p', name: 'P', voice: 'af_heart', rate: 1 }],
+      voice: 'af_heart',
+    });
   });
 });
 

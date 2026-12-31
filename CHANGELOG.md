@@ -2,6 +2,19 @@
 
 Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/kokoro-reader/jjkkkegnnbehafabbhbolcdnfcjniamj). All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/): the extension's `manifest.json` version always equals `package.json`'s.
 
+## 0.4.0 — 2026-12-31
+
+Both features were requested in Chrome Web Store reviews.
+
+### Voice blending
+- Mix two Kokoro voices into a new one under **Settings → Voices**: choose the voices, set the mix, preview, and save. Blends work everywhere a voice does: popup, side panel, Smart Reader, in-page player, voice profiles and WAV export. ([#2](https://github.com/SurajMazar/kokoro-reader/issues/2))
+
+### Start playing after a few sentences
+- **Settings → AI Engine → Start playing after** waits until 2, 3, 5 or 8 sentences are ready before audio starts, which prevents pauses while listening on slower computers. The default still starts right away. ([#1](https://github.com/SurajMazar/kokoro-reader/issues/1))
+
+### Fixed
+- Pausing while speech was still being generated did not hold: playback started by itself once the audio was ready.
+
 ## 0.3.0 — 2026-11-20
 
 ### Fixed: reading Nepali news sites

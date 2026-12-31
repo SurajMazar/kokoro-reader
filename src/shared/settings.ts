@@ -1,3 +1,4 @@
+import { isBlend } from '@/engine/kokoro/blend';
 import type { BackendPreference, EngineId, ThemePreference, VoiceProfile } from './types';
 
 export type SelectionStyle = 'icon' | 'toolbar';
@@ -30,12 +31,16 @@ export interface Settings {
   favoriteVoices: string[];
   recentVoices: string[];
   profiles: VoiceProfile[];
+  /** Saved voice blends, as blend ids (see engine/kokoro/blend.ts). */
+  voiceBlends: string[];
   /** Voice for sentences written in Devanagari (Nepali); the main voice reads everything else. */
   nepaliVoice: string;
   // AI engine
   variantId: string;
   backend: BackendPreference;
   prefetchSentences: number;
+  /** Sentences that must be ready before audio starts; 1 starts as soon as possible. */
+  startBufferSentences: number;
   idleUnloadMinutes: number;
   downloadModelOnInstall: boolean;
   // Privacy
@@ -72,10 +77,12 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'novels', name: 'Novels', voice: 'af_heart', rate: 0.95 },
     { id: 'casual', name: 'Casual reading', voice: 'af_bella', rate: 1.25 },
   ],
+  voiceBlends: [],
   nepaliVoice: 'ne_chitwan',
   variantId: 'q8',
   backend: 'auto',
   prefetchSentences: 3,
+  startBufferSentences: 1,
   idleUnloadMinutes: 10,
   downloadModelOnInstall: false,
   historyEnabled: true,
@@ -114,7 +121,9 @@ export function normalizeSettings(stored: unknown): Settings {
   result.rate = clampRate(result.rate);
   result.volume = clampVolume(result.volume);
   if (!result.nepaliVoice.startsWith('ne_')) result.nepaliVoice = DEFAULT_SETTINGS.nepaliVoice;
+  result.voiceBlends = [...new Set(result.voiceBlends.filter(isBlend))];
   result.prefetchSentences = Math.min(8, Math.max(1, Math.round(result.prefetchSentences)));
+  result.startBufferSentences = Math.min(8, Math.max(1, Math.round(result.startBufferSentences)));
   result.minSelectionWords = Math.max(1, Math.round(result.minSelectionWords));
   result.selectionDelayMs = Math.min(2000, Math.max(0, Math.round(result.selectionDelayMs)));
   return result;
